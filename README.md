@@ -60,6 +60,8 @@ und per SFTP hochgeladen. Konfigurationsfehler zeigt die Website direkt an.
 
 Updates: Repository aktualisieren und erneut `./deploy.sh` ausführen.
 
+Testdaten vor dem Start löschen: `./deploy.sh reset` (fragt nach Bestätigung; löscht alle Anmeldungen aller Runden).
+
 ## Ablauf
 
 1. **Anmeldung** unter `/<slug>` bis `registration_deadline`, mit Double-Opt-in, Altersbestätigung (18+) und Einwilligung.

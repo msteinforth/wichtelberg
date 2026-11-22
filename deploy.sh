@@ -4,6 +4,7 @@
 #
 #   ./deploy.sh config   # einmalig: config.php aus der Vorlage erzeugen, inkl. neuer Schlüssel
 #   ./deploy.sh          # Dateien + config.php hochladen (data/ auf dem Server bleibt unangetastet)
+#   ./deploy.sh reset    # ALLE Anmeldungen/Daten auf dem Server löschen (z. B. Testeinträge vor dem Start)
 #
 # Anderes Ziel: TARGET=user@host DIR=ordner ./deploy.sh
 set -euo pipefail
@@ -26,6 +27,23 @@ if [[ "${1:-}" == "config" ]]; then
   echo "config.php mit neuen Schlüsseln erzeugt."
   echo "Jetzt anpassen: organizer_email, mail.from, legal, rounds (Fristen)."
   echo "WICHTIG: config.php sicher aufbewahren (data_key!) – sie ist nicht im Git-Repository."
+  exit 0
+fi
+
+if [[ "${1:-}" == "reset" ]]; then
+  echo "ACHTUNG: Löscht auf $TARGET ALLE Anmeldungen aller Runden, Backups, Mail-Log und Zähler."
+  echo "Echte Anmeldungen gehen dabei ebenfalls verloren."
+  read -r -p "Zum Bestätigen JA eingeben: " answer
+  [[ "$answer" == "JA" ]] || { echo "Abgebrochen."; exit 1; }
+  printf '%s\n' \
+    "-rm $DIR/data/*.json.enc" \
+    "-rm $DIR/data/*.tmp" \
+    "-rm $DIR/data/backups/*" \
+    "-rm $DIR/data/mail.log" \
+    "-rm $DIR/data/ratelimit.json" \
+    "-rm $DIR/data/webcron.stamp" \
+    "bye" | sftp -q "$TARGET"
+  echo "Erledigt. Alle Runden starten jetzt leer (Status: Anmeldung offen)."
   exit 0
 fi
 
