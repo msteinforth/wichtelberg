@@ -44,9 +44,11 @@ final class Format
         return 'noch ' . intdiv($h, 24) . ' Tage';
     }
 
-    public static function address(array $p, string $countryName): string
+    /** @param string $defaultCountry Ländercode der Runde, falls die Adresse (Altdaten) kein Land enthält */
+    public static function address(array $p, string $defaultCountry): string
     {
         $a = $p['address'];
+        $countryName = Carriers::COUNTRIES[$a['country'] ?? $defaultCountry]['name'] ?? '';
         $cityLine = "{$a['postal_code']} {$a['city']}" . (!empty($a['province']) ? " ({$a['province']})" : '');
         return implode("\n", array_filter([
             "{$p['first_name']} {$p['last_name']}",

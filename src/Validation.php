@@ -38,13 +38,26 @@ final class Validation
 
     /**
      * Prüft Name/Adresse (bei Neuanmeldung auch E-Mail und Einwilligungen) nach den Regeln des Landes.
+     * Erlaubt die Runde mehrere Länder, kommt das Land aus dem Formularfeld "country".
+     * @param string|string[] $countries erlaubte Länder, Hauptland zuerst
      * @return array{0: array, 1: array} [values, errors]
      */
-    public static function participantForm(array $form, string $country, bool $requireEmail = true, bool $requireConsents = true): array
+    public static function participantForm(array $form, string|array $countries, bool $requireEmail = true, bool $requireConsents = true): array
     {
-        $c = Carriers::country($country);
+        $countries = array_values((array) $countries);
         $values = [];
         $errors = [];
+        $country = $countries[0];
+        if (count($countries) > 1) {
+            $chosen = strtoupper(self::clean($form['country'] ?? ''));
+            if (in_array($chosen, $countries, true)) {
+                $country = $chosen;
+            } else {
+                $errors['country'] = 'Bitte wähle das Land Deiner Lieferadresse.';
+            }
+        }
+        $values['country'] = $country;
+        $c = Carriers::country($country);
         foreach (self::FIELDS as $name => $def) {
             $v = self::clean($form[$name] ?? '');
             $values[$name] = $v;
@@ -92,6 +105,7 @@ final class Validation
             'postal_code' => $values['postal_code'],
             'city' => $values['city'],
             'province' => ($values['province'] ?? '') !== '' ? $values['province'] : null,
+            'country' => $values['country'] ?? null,
         ];
     }
 }

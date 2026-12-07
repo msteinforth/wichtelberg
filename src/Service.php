@@ -232,7 +232,7 @@ final class Service
         if (!$this->isRegistrationOpen()) {
             throw new UserError('closed', 'Die Anmeldung ist geschlossen.');
         }
-        [$values, $errors] = Validation::participantForm($form, $this->round->country);
+        [$values, $errors] = Validation::participantForm($form, $this->round->countries);
         if ($errors) {
             return ['errors' => $errors, 'values' => $values];
         }
@@ -337,7 +337,7 @@ final class Service
         if (!$this->isRegistrationOpen()) {
             throw new UserError('closed', 'Nach dem Anmeldeschluss können die Daten nicht mehr geändert werden.');
         }
-        [$values, $errors] = Validation::participantForm($form, $this->round->country, false, false);
+        [$values, $errors] = Validation::participantForm($form, $this->round->countries, false, false);
         if ($errors) {
             return ['errors' => $errors, 'values' => $values];
         }
@@ -371,7 +371,7 @@ final class Service
         $carrier = is_string($form['carrier'] ?? null) ? $form['carrier'] : '';
         $nr = Carriers::normalizeTrackingNumber(is_string($form['tracking_number'] ?? null) ? $form['tracking_number'] : '');
         $errors = [];
-        if (!isset(Carriers::carriersFor($this->round->country)[$carrier])) {
+        if (!isset(Carriers::carriersFor($this->round->countries)[$carrier])) {
             $errors['carrier'] = 'Bitte wähle einen Versanddienstleister.';
         }
         if ($nr === '') {

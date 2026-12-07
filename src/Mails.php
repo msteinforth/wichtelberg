@@ -39,7 +39,7 @@ final class Mails
             "Du bist dabei: {$r->name}",
             "Hallo {$p['first_name']},\n\n"
             . "Deine Anmeldung ist bestätigt. Bitte prüfe noch einmal Deine Lieferadresse:\n\n"
-            . Format::address($p, $r->countryName) . "\n\n"
+            . Format::address($p, $r->country) . "\n\n"
             . "Die wichtigsten Termine:\n"
             . '- Anmeldeschluss und Auslosung: ' . Format::dateTime($r->registrationDeadline) . "\n"
             . '- Versandfrist: ' . Format::dateTime($r->shippingDeadline) . "\n\n"
@@ -68,7 +68,7 @@ final class Mails
             'Die Lose sind gezogen – Dein Wichtelpartner steht fest 🍷',
             "Hallo {$p['first_name']},\n\n"
             . "die Auslosung ist erfolgt. Du beschenkst:\n\n"
-            . Format::address($giftee, $r->countryName) . "\n\n"
+            . Format::address($giftee, $r->country) . "\n\n"
             . (!empty($giftee['note']) ? "Hinweis Deines Wichtelpartners: „{$giftee['note']}“\n\n" : '')
             . 'Bitte verschicke Deinen Wein bis ' . Format::dateTime($r->shippingDeadline)
             . " und trage anschließend Versanddienstleister und Sendungsnummer ein:\n$dashboardUrl\n\n"
@@ -107,7 +107,7 @@ final class Mails
     /** M-7 */
     public function shipped(array $receiver, array $shipment, string $dashboardUrl, bool $isUpdate): array
     {
-        $c = $this->round->country;
+        $c = $this->round->countries;
         return [
             $isUpdate ? 'Aktualisierte Sendungsdaten für Deinen Wichtel-Wein 🍷' : 'Dein Wichtel-Wein ist unterwegs 🍷',
             "Hallo {$receiver['first_name']},\n\n"

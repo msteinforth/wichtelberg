@@ -27,7 +27,21 @@ final class Round
         public readonly ?int $maxParticipants,
         public readonly int $retentionDays,
         public readonly DateTimeImmutable $purgeAt,
+        /** @var string[] erlaubte Lieferländer, Hauptland zuerst */
+        public readonly array $countries = [],
     ) {
+    }
+
+    /** z. B. "Österreich" oder "Österreich oder Deutschland" */
+    public function countryLabel(): string
+    {
+        $names = array_map(fn ($c) => Carriers::COUNTRIES[$c]['name'], $this->countries ?: [$this->country]);
+        return count($names) > 1 ? implode(', ', array_slice($names, 0, -1)) . ' oder ' . end($names) : $names[0];
+    }
+
+    public function allowsCountry(string $code): bool
+    {
+        return in_array($code, $this->countries ?: [$this->country], true);
     }
 }
 
@@ -115,6 +129,21 @@ final class Config
         if (!isset(Carriers::COUNTRIES[$country])) {
             $errors[] = "$at.country muss eines von " . implode(', ', array_keys(Carriers::COUNTRIES)) . ' sein.';
         }
+        $countries = [$country];
+        if (isset($r['countries'])) {
+            if (!is_array($r['countries'])) {
+                $errors[] = "$at.countries muss eine Liste von Ländercodes sein, z. B. ['AT', 'DE'].";
+            } else {
+                foreach ($r['countries'] as $extra) {
+                    $code = strtoupper((string) $extra);
+                    if (!isset(Carriers::COUNTRIES[$code])) {
+                        $errors[] = "$at.countries enthält ein unbekanntes Land: $extra";
+                    } elseif (!in_array($code, $countries, true)) {
+                        $countries[] = $code;
+                    }
+                }
+            }
+        }
         $name = $r['name'] ?? null;
         if (!is_string($name) || $name === '') {
             $errors[] = "$at.name fehlt.";
@@ -187,6 +216,7 @@ final class Config
             $max,
             $retention,
             $purge,
+            $countries,
         );
     }
 

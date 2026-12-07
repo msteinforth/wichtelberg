@@ -34,7 +34,7 @@ final class Views
         $round = $service?->round;
         $base = $service?->base();
         $brand = '<a class="brand" href="' . e($round ? $base : '/') . '"><span class="brand-name">Wichtelberg</span><span class="brand-sub">'
-            . e($round ? $round->countryName : 'Wein-Wichteln') . '</span></a>';
+            . e($round ? $round->countryLabel() : 'Wein-Wichteln') . '</span></a>';
         $nav = '';
         if (!empty($session['admin'])) {
             $nav = '<a href="/admin">Übersicht</a><form method="post" action="/admin/logout" class="inline"><button class="link">Abmelden</button></form>';
@@ -107,20 +107,37 @@ final class Views
             . "<input$attrs>" . (isset($o['hint']) ? '<small>' . e($o['hint']) . '</small>' : '') . self::err($errors, $name) . '</label>';
     }
 
-    private static function addressFields(string $country, array $v, ?array $errors): string
+    /** @param string[] $countries erlaubte Lieferländer der Runde, Hauptland zuerst */
+    private static function addressFields(array $countries, array $v, ?array $errors): string
     {
-        $c = Carriers::country($country);
-        $len = $c['postal']['length'];
+        $c = Carriers::country($countries[0]);
+        $lens = array_map(fn ($code) => Carriers::country($code)['postal']['length'], $countries);
+        $min = min($lens);
+        $max = max($lens);
+        $hasProvince = (bool) array_filter($countries, fn ($code) => Carriers::country($code)['province']);
+        if (count($countries) > 1) {
+            $selected = $v['country'] ?? '';
+            $opts = '<option value="">Bitte wählen …</option>';
+            foreach ($countries as $code) {
+                $opts .= '<option value="' . e($code) . '"' . ($selected === $code ? ' selected' : '') . '>' . e(Carriers::country($code)['name']) . '</option>';
+            }
+            $countryField = '<label class="' . (isset($errors['country']) ? 'invalid' : '') . '">Land<select name="country" required autocomplete="country">'
+                . $opts . '</select>' . self::err($errors, 'country') . '</label>';
+        } else {
+            $countryField = '<label>Land<input value="' . e($c['name']) . '" disabled></label>';
+        }
+        $postalLabel = count($countries) > 1 ? 'PLZ' : $c['postal']['label'];
+        $pattern = $min === $max ? "[0-9]{{$max}}" : "[0-9]{{$min},{$max}}";
         return '
   <div class="row">' . self::field('Vorname', 'first_name', $v, $errors, ['autocomplete' => 'given-name', 'maxlength' => 80])
             . self::field('Nachname', 'last_name', $v, $errors, ['autocomplete' => 'family-name', 'maxlength' => 80]) . '</div>
   <div class="row"><div class="grow">' . self::field('Straße', 'street', $v, $errors, ['autocomplete' => 'address-line1', 'maxlength' => 120]) . '</div>
   <div class="small">' . self::field('Hausnr.', 'house_number', $v, $errors, ['maxlength' => 20]) . '</div></div>
   ' . self::field('Adresszusatz', 'extra', $v, $errors, ['required' => false, 'autocomplete' => 'address-line2', 'maxlength' => 120, 'hint' => 'z. B. c/o, Firma, Etage']) . '
-  <div class="row"><div class="small">' . self::field($c['postal']['label'], 'postal_code', $v, $errors, ['autocomplete' => 'postal-code', 'maxlength' => $len, 'inputmode' => 'numeric', 'pattern' => "[0-9]{{$len}}"]) . '</div>
+  ' . $countryField . '
+  <div class="row"><div class="small">' . self::field($postalLabel, 'postal_code', $v, $errors, ['autocomplete' => 'postal-code', 'maxlength' => $max, 'inputmode' => 'numeric', 'pattern' => $pattern]) . '</div>
   <div class="grow">' . self::field('Ort', 'city', $v, $errors, ['autocomplete' => 'address-level2', 'maxlength' => 80]) . '</div>'
-            . ($c['province'] ? '<div class="small">' . self::field('Provinz', 'province', $v, $errors, ['maxlength' => 2, 'hint' => 'z. B. MI']) . '</div>' : '') . '</div>
-  <label>Land<input value="' . e($c['name']) . '" disabled></label>
+            . ($hasProvince ? '<div class="small">' . self::field('Provinz', 'province', $v, $errors, ['required' => count($countries) === 1, 'maxlength' => 2, 'hint' => count($countries) > 1 ? 'nur Italien, z. B. MI' : 'z. B. MI']) . '</div>' : '') . '</div>
   <label class="' . (isset($errors['note']) ? 'invalid' : '') . '">Hinweis für Deinen Wichtel <small>(optional)</small>
     <textarea name="note" maxlength="300" rows="2" placeholder="z. B. „lieber Rotwein“, „kein Riesling“">' . e($v['note'] ?? '') . '</textarea>' . self::err($errors, 'note') . '</label>';
     }
@@ -151,7 +168,7 @@ final class Views
             }
             $state = $s->isRegistrationOpen() ? 'Anmeldung bis ' . Format::dateTime($s->round->registrationDeadline) : self::STATUS_LABEL[$s->status()];
             $items .= '<li><a class="round" href="' . e($s->base()) . '"><span><span class="kicker">' . e($s->round->name) . '</span><strong>'
-                . e($s->round->countryName) . '</strong></span><span><span class="meta">' . e($state) . '</span><br><span class="go">'
+                . e($s->round->countryName) . '</strong>' . (count($s->round->countries) > 1 ? '<span class="meta">Lieferadresse in ' . e($s->round->countryLabel()) . '</span>' : '') . '</span><span><span class="meta">' . e($state) . '</span><br><span class="go">'
                 . ($s->isRegistrationOpen() ? 'Jetzt mitmachen' : 'Zur Runde') . '</span></span></a></li>';
         }
         $hero = '<section class="hero hero-photo"><div class="wrap">
@@ -181,7 +198,7 @@ final class Views
                     . ($errors ? '<p class="notice error">Bitte prüfe Deine Angaben.</p>' : '')
                     . '<form method="post" action="' . e("$base/anmelden") . '" class="card" novalidate>'
                     . self::field('E-Mail-Adresse', 'email', $values, $errors, ['type' => 'email', 'autocomplete' => 'email', 'maxlength' => 254])
-                    . self::addressFields($r->country, $values, $errors)
+                    . self::addressFields($r->countries, $values, $errors)
                     . '<label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>'
                     . '<label class="check ' . (isset($errors['adult']) ? 'invalid' : '') . '"><input type="checkbox" name="adult"' . self::checked(($values['adult'] ?? '') === 'on') . '><span>Ich bin mindestens 18 Jahre alt.</span>' . self::err($errors, 'adult') . '</label>'
                     . '<label class="check ' . (isset($errors['consent']) ? 'invalid' : '') . '"><input type="checkbox" name="consent"' . self::checked(($values['consent'] ?? '') === 'on') . '><span>Ich habe die <a href="/datenschutz">Datenschutzerklärung</a> gelesen und bin einverstanden, dass mein Name, meine Adresse und mein Hinweis nach der Auslosung an meinen Wichtelpartner weitergegeben werden.</span>' . self::err($errors, 'consent') . '</label>'
@@ -202,7 +219,7 @@ final class Views
             ? '<p class="meta">Anmeldeschluss: ' . e(Format::timeLeft($r->registrationDeadline, $service->now())) . ' · ' . $service->confirmedCount() . ' bestätigte Teilnehmer</p>'
             : '';
         $hero = '<section class="hero"><div class="wrap">
-      <span class="kicker">Wein-Wichteln · Lieferadresse in ' . e($r->countryName) . '</span>
+      <span class="kicker">Wein-Wichteln · Lieferadresse in ' . e($r->countryLabel()) . '</span>
       <h1>' . e($r->name) . '</h1>
       ' . ($r->description !== '' ? '<p>' . nl2brE($r->description) . '</p>' : '') . '
     </div></section>';
@@ -245,7 +262,7 @@ final class Views
         $service = $ctx['service'];
         $r = $service->round;
         $base = $service->base();
-        $country = $r->country;
+        $country = $r->countries;
         $status = $service->status();
         $hello = '<h1>Hallo ' . e($p['first_name']) . '!</h1>' . self::flash($message);
 
@@ -257,7 +274,7 @@ final class Views
                 $body .= '<h2>Meine Daten</h2>
       <form method="post" action="' . e("$base/dashboard/daten") . '" class="card" novalidate>
         <label>E-Mail-Adresse<input value="' . e($p['email']) . '" disabled></label>'
-                    . self::addressFields($country, $values ?? self::participantValues($p), $errors) . '
+                    . self::addressFields($r->countries, $values ?? self::participantValues($p), $errors) . '
         <button>Speichern</button>
       </form>
       <h2>Abmelden</h2>
@@ -286,7 +303,7 @@ final class Views
             $body = $hello . '
     <section class="card">
       <h2>Du beschenkst</h2>
-      <address>' . nl2brE(Format::address($giftee, $r->countryName)) . '</address>
+      <address>' . nl2brE(Format::address($giftee, $r->country)) . '</address>
       ' . (!empty($giftee['note']) ? '<p class="quote">„' . e($giftee['note']) . '“</p>' : '') . '
       <p class="meta">Versandfrist: ' . e(Format::dateTime($r->shippingDeadline)) . '</p>
       <details><summary>Tipps zum Weinversand</summary>
@@ -343,10 +360,10 @@ final class Views
         foreach ($ps as $p) {
             $rem = count(array_filter($p['mails_sent'], fn ($m) => str_starts_with($m, 'REMINDER_')));
             $rows .= '<tr><td>' . e("{$p['first_name']} {$p['last_name']}") . '</td><td>' . e($p['email']) . '</td><td>' . ($p['email_confirmed_at'] ? '✓' : '–')
-                . '</td><td>' . ($p['shipment'] ? '✓ ' . e(Carriers::label($r->country, $p['shipment']['carrier'])) : '–') . '</td><td>' . ($rem ?: '–') . '</td></tr>';
+                . '</td><td>' . ($p['shipment'] ? '✓ ' . e(Carriers::label($r->countries, $p['shipment']['carrier'])) : '–') . '</td><td>' . ($rem ?: '–') . '</td></tr>';
         }
         return '<section class="card">
-    <h2>' . e($r->name) . ' <small class="meta">(' . e($r->countryName) . ', <a href="' . e($s->base()) . '">' . e($s->base()) . '</a>)</small></h2>
+    <h2>' . e($r->name) . ' <small class="meta">(' . e($r->countryLabel()) . ', <a href="' . e($s->base()) . '">' . e($s->base()) . '</a>)</small></h2>
     <dl class="stats">
       <div><dt>Status</dt><dd>' . e(self::STATUS_LABEL[$s->status()]) . '</dd></div>
       <div><dt>Angemeldet</dt><dd>' . count($ps) . '</dd></div>

@@ -289,3 +289,55 @@ T::test('Mehrere Länder-Runden getrennt (Daten, Token, Dienstleister)', functio
     T::contains('BRT (Bartolini)', $env->lastMail()['text']);
     T::contains('brt.it', $env->lastMail()['text']);
 });
+
+T::test('Runde mit mehreren Lieferländern (AT + DE)', function () {
+    $env = new Env(rawConfig([], [[
+        'slug' => 'at', 'country' => 'AT', 'countries' => ['AT', 'DE'], 'name' => 'Wichteln Österreich',
+        'registration_deadline' => '2026-12-07T23:59:00+01:00', 'shipping_deadline' => '2026-12-14T23:59:00+01:00',
+    ]]));
+    $at = $env->services[1];
+    T::eq(['AT', 'DE'], $at->round->countries);
+    T::eq('Österreich oder Deutschland', $at->round->countryLabel());
+    T::eq(['DE'], $env->service->round->countries, 'Standard: nur Hauptland');
+
+    T::ok(isset($at->register(sampleForm(1, ['postal_code' => '1010']))['errors']['country']), 'Land muss gewählt werden');
+    T::ok(isset($at->register(sampleForm(1, ['country' => 'CH', 'postal_code' => '8001']))['errors']['country']), 'nur erlaubte Länder');
+    T::ok(isset($at->register(sampleForm(1, ['country' => 'AT', 'postal_code' => '50667']))['errors']['postal_code']), 'AT: 4-stellige PLZ');
+    T::ok(isset($at->register(sampleForm(1, ['country' => 'DE', 'postal_code' => '1010']))['errors']['postal_code']), 'DE: 5-stellige PLZ');
+
+    T::eq(['ok' => true], $at->register(sampleForm(1, ['country' => 'AT', 'postal_code' => '1010', 'city' => 'Wien'])));
+    T::eq(['ok' => true], $at->register(sampleForm(2, ['country' => 'DE', 'postal_code' => '80331', 'city' => 'München'])));
+    T::eq(['ok' => true], $at->register(sampleForm(3, ['country' => 'at', 'postal_code' => '8010', 'city' => 'Graz'])));
+    $ids = [];
+    for ($i = 1; $i <= 3; $i++) {
+        $ids[] = $at->confirm($env->token("person$i@example.org", '/at/bestaetigen'));
+    }
+    T::eq('DE', $at->find($ids[1])['address']['country']);
+    T::eq('AT', $at->find($ids[2])['address']['country']);
+    T::contains("80331 München\nDeutschland", $env->mailsTo('person2@example.org')[1]['text'], 'Willkommensmail mit richtigem Land');
+
+    // Daten ändern: Land wechseln
+    T::eq(['ok' => true], $at->updateParticipant($ids[0], sampleForm(1, ['country' => 'DE', 'postal_code' => '10115', 'city' => 'Berlin'])));
+    T::eq('DE', $at->find($ids[0])['address']['country']);
+
+    $env->clock->set('2026-12-08T00:00:00+01:00');
+    $env->app->runAllTasks();
+    T::eq('DRAWN', $at->status());
+    $giver = $at->find($ids[2]);
+    $receiver = $at->find($giver['giftee_id']);
+    $draw = array_values(array_filter($env->mailsTo($giver['email']), fn ($m) => str_contains($m['subject'], 'Lose')))[0];
+    T::contains(\Wichtelberg\Carriers::COUNTRIES[$receiver['address']['country']]['name'], $draw['text']);
+
+    // Dienstleister beider Länder wählbar
+    T::eq(['ok' => true], $at->submitShipment($ids[2], ['carrier' => 'POST_AT', 'tracking_number' => 'RR123456789AT']));
+    T::contains('post.at', $env->lastMail()['text']);
+    T::eq(['ok' => true], $at->submitShipment($ids[1], ['carrier' => 'HERMES', 'tracking_number' => '12345678901234']));
+    T::contains('myhermes.de', $env->lastMail()['text']);
+    T::ok(isset($at->submitShipment($ids[0], ['carrier' => 'POST_CH', 'tracking_number' => '12345678'])['errors']['carrier']));
+});
+
+T::test('Altdaten ohne Land in der Adresse werden mit dem Hauptland angezeigt', function () {
+    T::contains("1010 Wien\nÖsterreich", \Wichtelberg\Format::address(['first_name' => 'A', 'last_name' => 'B', 'address' => ['street' => 'S', 'house_number' => '1', 'postal_code' => '1010', 'city' => 'Wien']], 'AT'));
+    T::eq(['DE', 'AT'], \Wichtelberg\Config::build(rawConfig(['countries' => ['AT', 'de', 'DE']]))->rounds[0]->countries, 'Hauptland zuerst, ohne Doppelte');
+    T::throws(fn () => \Wichtelberg\Config::build(rawConfig(['countries' => ['XX']])), fn ($e) => str_contains($e->getMessage(), 'unbekanntes Land'));
+});

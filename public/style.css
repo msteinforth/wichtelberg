@@ -80,6 +80,7 @@ h2{font-weight:600;font-size:1.3rem;margin:2.25rem 0 .75rem;color:var(--fg)}
 .round{display:flex;flex-direction:column;justify-content:space-between;gap:1.5rem;min-height:11rem;background:var(--cream);padding:1.4rem;text-decoration:none;color:var(--fg);transition:background .15s}
 .round:hover{background:var(--cream-2);color:var(--fg)}
 .round strong{font-family:var(--serif);font-weight:500;font-size:1.6rem;line-height:1.15;color:var(--fg-strong)}
+.round strong + .meta{display:block;margin-top:.35rem}
 .round .go{font-weight:600;font-size:.95rem}
 .round .go::after{content:" \2192";color:var(--accent)}
 

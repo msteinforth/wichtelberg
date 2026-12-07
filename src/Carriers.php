@@ -70,10 +70,18 @@ final class Carriers
         return self::COUNTRIES[$code];
     }
 
-    /** @return array<string, array{label: string, url: string}> */
-    public static function carriersFor(string $country): array
+    /**
+     * Versanddienstleister eines oder mehrerer Länder (Hauptland zuerst; bei gleichen Schlüsseln gewinnt das erste Land).
+     * @param string|string[] $countries
+     * @return array<string, array{label: string, url: string}>
+     */
+    public static function carriersFor(string|array $countries): array
     {
-        return self::COUNTRIES[$country]['carriers'] ?? [];
+        $result = [];
+        foreach ((array) $countries as $c) {
+            $result += self::COUNTRIES[$c]['carriers'] ?? [];
+        }
+        return $result;
     }
 
     public static function normalizeTrackingNumber(?string $value): string
@@ -87,14 +95,16 @@ final class Carriers
         return (bool) preg_match('/^[A-Z0-9]{6,40}$/', $nr);
     }
 
-    public static function trackingUrl(string $country, string $carrier, string $nr): ?string
+    /** @param string|string[] $countries */
+    public static function trackingUrl(string|array $countries, string $carrier, string $nr): ?string
     {
-        $c = self::COUNTRIES[$country]['carriers'][$carrier] ?? null;
+        $c = self::carriersFor($countries)[$carrier] ?? null;
         return $c ? str_replace('{nr}', rawurlencode($nr), $c['url']) : null;
     }
 
-    public static function label(string $country, string $carrier): string
+    /** @param string|string[] $countries */
+    public static function label(string|array $countries, string $carrier): string
     {
-        return self::COUNTRIES[$country]['carriers'][$carrier]['label'] ?? $carrier;
+        return self::carriersFor($countries)[$carrier]['label'] ?? $carrier;
     }
 }

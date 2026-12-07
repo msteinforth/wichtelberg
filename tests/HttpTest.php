@@ -125,3 +125,20 @@ T::test('HTTP: Rate-Limit und geschlossene Anmeldung', function () {
     $env->clock->set('2026-12-02T00:00:00+01:00');
     T::notContains('action="/de/anmelden"', $env->req('GET', '/de')->body);
 });
+
+T::test('HTTP: Länderauswahl im Formular nur bei mehreren Ländern', function () {
+    $env = new Env(rawConfig([], [[
+        'slug' => 'at', 'country' => 'AT', 'countries' => ['AT', 'DE'], 'name' => 'Wichteln Österreich',
+        'registration_deadline' => '2026-12-07T23:59:00+01:00', 'shipping_deadline' => '2026-12-14T23:59:00+01:00',
+    ]]));
+    $at = $env->req('GET', '/at')->body;
+    T::contains('<select name="country"', $at);
+    T::contains('<option value="DE">Deutschland</option>', $at);
+    T::contains('pattern="[0-9]{4,5}"', $at);
+    T::contains('Lieferadresse in Österreich oder Deutschland', $at);
+    T::notContains('<select name="country"', $env->req('GET', '/de')->body);
+    $r = $env->req('POST', '/at/anmelden', sampleForm(1, ['country' => 'DE', 'postal_code' => 'x']));
+    T::eq(422, $r->status);
+    T::contains('<option value="DE" selected>', $r->body, 'Auswahl bleibt erhalten');
+    T::contains('Lieferadresse in Österreich oder Deutschland', $env->req('GET', '/')->body);
+});
