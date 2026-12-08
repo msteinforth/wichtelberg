@@ -74,6 +74,11 @@ Testdaten vor dem Start löschen: `./deploy.sh reset` (fragt nach Bestätigung; 
 Login ohne Passwort per Magic Link. Links in Systemmails sind 7 Tage gültig, angeforderte Login-Links 30 Minuten.
 Links aus Mails lösen erst nach einem Klick auf einen Button etwas aus (Schutz vor Link-Scannern der Mailprogramme).
 
+## Versandkarte
+
+Unter `/admin/karte` (nur Organisator) zeigt eine Karte, von welcher PLZ zu welcher PLZ die Weine reisen – ohne Namen, mit Strecken je Runde. Vor der Auslosung erscheinen nur die Punkte. Achtung: Mit Ortskenntnis lassen sich die Paare ablesen, also erst nach der Aufdeckung teilen.
+Daten: Postleitzahlen von GeoNames (CC BY 4.0), Grenzen von Natural Earth; erzeugt mit `tools/build-geo.js` in `src/geo/`.
+
 ## Versanddienstleister
 
 | Land | Dienstleister |

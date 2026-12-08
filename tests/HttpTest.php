@@ -142,3 +142,42 @@ T::test('HTTP: Länderauswahl im Formular nur bei mehreren Ländern', function (
     T::contains('<option value="DE" selected>', $r->body, 'Auswahl bleibt erhalten');
     T::contains('Lieferadresse in Österreich oder Deutschland', $env->req('GET', '/')->body);
 });
+
+T::test('HTTP: Versandkarte nur für Organisator, ohne Namen', function () {
+    $env = new Env(rawConfig());
+    $env->registerConfirmed(4, null, ['postal_code' => '20095']);
+    $env->service->updateParticipant($env->service->participants()[1]['id'], sampleForm(2, ['postal_code' => '80331', 'city' => 'München']));
+    $env->service->updateParticipant($env->service->participants()[2]['id'], sampleForm(3, ['postal_code' => '99999', 'city' => 'Nirgendwo']));
+    T::eq('/admin/login', $env->req('GET', '/admin/karte')->headers['Location']);
+    $env->req('POST', '/admin/login', ['email' => 'orga@example.org']);
+    $admin = cookieOf($env->req('POST', '/admin/link', ['t' => $env->token('orga@example.org', '/admin/link')]));
+
+    $open = $env->req('GET', '/admin/karte', [], $admin)->body;
+    T::contains('<svg class="map"', $open);
+    T::eq(0, substr_count($open, 'marker-end='), 'vor der Auslosung keine Pfeile');
+    T::contains('1 Postleitzahl(en) konnten nicht zugeordnet werden', $open);
+
+    $env->clock->set('2026-12-02T00:00:00+01:00');
+    $env->app->runAllTasks();
+    $env->reload();
+    $drawn = $env->req('GET', '/admin/karte', [], $admin)->body;
+    T::ok(substr_count($drawn, 'marker-end=') >= 1, 'Pfeile nach der Auslosung');
+    T::ok(substr_count($drawn, 'marker-end=') <= 4);
+    foreach ($env->service->participants() as $p) {
+        T::notContains($p['last_name'], $drawn, 'keine Namen');
+        T::notContains($p['email'], $drawn, 'keine E-Mail-Adressen');
+        T::notContains($p['address']['street'] . ' ', $drawn, 'keine Straßen');
+    }
+    T::contains('Versandkarte ansehen', $env->req('GET', '/admin', [], $admin)->body);
+    T::eq(200, $env->req('GET', '/admin/karte?runde=gibtsnicht', [], $admin)->status);
+});
+
+T::test('Geo: PLZ-Zuordnung und Entfernung', function () {
+    $hh = \Wichtelberg\Geo::locate('DE', '20095');
+    $m = \Wichtelberg\Geo::locate('DE', '80331');
+    T::ok($hh && $m);
+    $km = \Wichtelberg\Geo::distanceKm($hh, $m);
+    T::ok($km > 590 && $km < 630, "Hamburg–München ~612 km, erhalten $km");
+    T::ok(\Wichtelberg\Geo::locate('AT', '1010') && \Wichtelberg\Geo::locate('CH', '8001') && \Wichtelberg\Geo::locate('IT', '00184'));
+    T::eq(null, \Wichtelberg\Geo::locate('DE', '99999'));
+});

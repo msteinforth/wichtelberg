@@ -16,7 +16,7 @@ foreach (['openssl', 'mbstring', 'json'] as $ext) {
 
 date_default_timezone_set('Europe/Berlin');
 
-foreach (['Carriers', 'Validation', 'Config', 'Crypto', 'Store', 'Draw', 'Format', 'Mailer', 'Mails', 'RateLimiter', 'Service', 'Views', 'App'] as $f) {
+foreach (['Carriers', 'Validation', 'Config', 'Crypto', 'Store', 'Draw', 'Format', 'Mailer', 'Mails', 'RateLimiter', 'Service', 'Geo', 'Views', 'App'] as $f) {
     require_once __DIR__ . "/$f.php";
 }
 

@@ -134,3 +134,11 @@ th,td{text-align:left;padding:.55rem .5rem;border-bottom:1px solid var(--line);w
 .foot .wrap{padding-top:1.75rem;padding-bottom:1.75rem;display:flex;gap:1.5rem;flex-wrap:wrap}
 .foot a{color:var(--fg);text-decoration:none;font-weight:600}
 .foot a:hover{color:var(--accent)}
+
+/* Versandkarte */
+.map-wrap{background:#eef1f2;border:1px solid var(--line);margin:1rem 0}
+.map{display:block;width:100%;height:auto;max-height:80vh}
+.map-filter{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.map-filter a{padding:.35rem .8rem;border:1px solid var(--line);text-decoration:none;font-weight:600;font-size:.9rem}
+.map-filter a.active{background:var(--fg);border-color:var(--fg);color:#fff}
+.swatch{display:inline-block;vertical-align:-1px}

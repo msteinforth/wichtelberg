@@ -378,8 +378,114 @@ final class Views
 
     public static function admin(array $ctx, array $services): string
     {
-        return self::layout($ctx, 'Übersicht', '<h1>Übersicht</h1>' . implode('', array_map([self::class, 'adminRound'], $services))
+        return self::layout($ctx, 'Übersicht', '<h1>Übersicht</h1><p><a href="/admin/karte">Versandkarte ansehen →</a></p>' . implode('', array_map([self::class, 'adminRound'], $services))
             . '<p><small>Die Zuordnung der Wichtelpartner wird hier bewusst nicht angezeigt.</small></p>');
+    }
+
+    private const ROUTE_COLORS = ['#9e2a3b', '#ff601e', '#2e6b4a', '#3b5b8c', '#7a5c99', '#b08a1e'];
+
+    /**
+     * Versandkarte (nur Organisator): PLZ-Punkte und Pfeile Schenkender -> Beschenkter, ohne Namen.
+     * @param Service[] $services
+     */
+    public static function adminMap(array $ctx, array $services, ?string $only = null): string
+    {
+        $shown = $only ? array_values(array_filter($services, fn ($s) => $s->round->slug === $only)) : $services;
+        $data = Geo::collect($shown);
+        $colors = [];
+        foreach ($services as $i => $s) {
+            $colors[$s->round->slug] = self::ROUTE_COLORS[$i % count(self::ROUTE_COLORS)];
+        }
+
+        // Ausschnitt: alle Punkte + Rand; ohne Punkte die vier Länder
+        $xs = [];
+        $ys = [];
+        foreach ($data['points'] as $pt) {
+            $xs[] = $pt['xy'][0];
+            $ys[] = $pt['xy'][1];
+        }
+        if (!$xs) {
+            [$xs[], $ys[]] = Geo::project(55.1, 5.8);
+            [$xs[], $ys[]] = Geo::project(36.6, 18.6);
+        }
+        $minX = min($xs);
+        $maxX = max($xs);
+        $minY = min($ys);
+        $maxY = max($ys);
+        $w = max($maxX - $minX, 260);
+        $h = max($maxY - $minY, 260);
+        $pad = max($w, $h) * 0.12;
+        $cx = ($minX + $maxX) / 2;
+        $cy = ($minY + $maxY) / 2;
+        $w += 2 * $pad;
+        $h += 2 * $pad;
+        $vb = sprintf('%.1f %.1f %.1f %.1f', $cx - $w / 2, $cy - $h / 2, $w, $h);
+        $unit = max($w, $h) / 100; // Größen relativ zum Ausschnitt
+
+        $svg = '<svg class="map" viewBox="' . $vb . '" role="img" aria-label="Karte der Versandwege" xmlns="http://www.w3.org/2000/svg">';
+        $svg .= '<rect x="' . ($cx - $w / 2) . '" y="' . ($cy - $h / 2) . '" width="' . $w . '" height="' . $h . '" fill="#eef1f2"/>';
+        foreach (Geo::basemap() as $c) {
+            $main = $c['id'] !== null;
+            $svg .= '<path d="' . e($c['d']) . '" fill="' . ($main ? '#f9f7ef' : '#f3f2ee') . '" stroke="' . ($main ? '#b9b2a3' : '#d6d3cb') . '" stroke-width="' . round($unit * 0.12, 2) . '" stroke-linejoin="round"/>';
+        }
+        $svg .= '<defs>';
+        foreach ($colors as $slug => $col) {
+            $svg .= '<marker id="arrow-' . e($slug) . '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="' . $col . '"/></marker>';
+        }
+        $svg .= '</defs>';
+        foreach ($data['routes'] as $rt) {
+            [$x1, $y1] = $rt['from'];
+            [$x2, $y2] = $rt['to'];
+            $dx = $x2 - $x1;
+            $dy = $y2 - $y1;
+            $len = sqrt($dx * $dx + $dy * $dy);
+            if ($len < 0.5) {
+                continue; // gleiche PLZ
+            }
+            // Bogen: Kontrollpunkt seitlich der Mitte; Pfeilspitze kurz vor dem Ziel
+            $qx = ($x1 + $x2) / 2 - $dy * 0.18;
+            $qy = ($y1 + $y2) / 2 + $dx * 0.18;
+            $shorten = min($unit * 1.1, $len * 0.3);
+            $tx = $x2 - ($x2 - $qx) / max(1e-6, hypot($x2 - $qx, $y2 - $qy)) * $shorten;
+            $ty = $y2 - ($y2 - $qy) / max(1e-6, hypot($x2 - $qx, $y2 - $qy)) * $shorten;
+            $col = $colors[$rt['round']];
+            $svg .= sprintf(
+                '<path d="M%.1f %.1fQ%.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="%.2f" stroke-opacity="%s"%s stroke-linecap="round" marker-end="url(#arrow-%s)"><title>%s km</title></path>',
+                $x1, $y1, $qx, $qy, $tx, $ty, $col, $unit * 0.32, $rt['shipped'] ? '0.9' : '0.6',
+                $rt['shipped'] ? '' : sprintf(' stroke-dasharray="%.2f %.2f"', $unit * 0.9, $unit * 0.6),
+                e($rt['round']), number_format($rt['km'], 0, ',', '.'),
+            );
+        }
+        foreach ($data['points'] as $pt) {
+            $svg .= sprintf('<circle cx="%.1f" cy="%.1f" r="%.2f" fill="#fff" stroke="%s" stroke-width="%.2f"/>', $pt['xy'][0], $pt['xy'][1], $unit * (0.55 + 0.15 * min($pt['count'], 4)), $colors[$pt['round']], $unit * 0.3);
+        }
+        $svg .= '</svg>';
+
+        $filter = '<p class="map-filter"><a href="/admin/karte"' . ($only ? '' : ' class="active"') . '>Alle Runden</a>';
+        foreach ($services as $s) {
+            $filter .= '<a href="/admin/karte?runde=' . e($s->round->slug) . '"' . ($only === $s->round->slug ? ' class="active"' : '') . '>' . e($s->round->countryName) . '</a>';
+        }
+        $filter .= '</p>';
+
+        $rows = '';
+        $fmt = fn (float $km) => number_format($km, 0, ',', '.') . ' km';
+        foreach ($data['stats'] as $slug => $st) {
+            $rows .= '<tr><td><span class="swatch" data-c="' . e($slug) . '"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="' . $colors[$slug] . '"/></svg></span> ' . e($st['countries']) . '</td>'
+                . '<td>' . $st['participants'] . '</td>'
+                . '<td>' . ($st['status'] === 'DRAWN' ? $st['routes'] . ' (' . $st['shipped'] . ' verschickt)' : e(self::STATUS_LABEL[$st['status']])) . '</td>'
+                . '<td>' . ($st['routes'] ? $fmt($st['km']) : '–') . '</td>'
+                . '<td>' . ($st['routes'] ? $fmt($st['longest']) : '–') . '</td></tr>';
+        }
+        $unknown = array_sum(array_column($data['stats'], 'unknown'));
+
+        $body = '<h1>Versandkarte</h1>
+    <p class="meta">Von wo nach wo die Weine reisen – nur anhand der Postleitzahlen, ohne Namen. Durchgezogene Pfeile: Versand gemeldet, gestrichelt: noch offen. Vor der Auslosung sind nur die Punkte zu sehen.</p>'
+            . $filter . '<div class="map-wrap">' . $svg . '</div>
+    <div class="scroll"><table><thead><tr><th>Runde</th><th>Teilnehmer</th><th>Routen</th><th>Strecke gesamt</th><th>Längste Strecke</th></tr></thead><tbody>' . $rows . '</tbody></table></div>'
+            . ($unknown ? '<p class="meta">' . $unknown . ' Postleitzahl(en) konnten nicht zugeordnet werden.</p>' : '')
+            . '<p class="notice">Achtung: Wer die Wohnorte der Teilnehmer kennt, kann aus der Karte ablesen, wer wen beschenkt. Teile sie deshalb erst nach der Aufdeckung.</p>
+    <p class="meta">Strecken als Luftlinie. Postleitzahlen: <a href="https://www.geonames.org/" rel="noopener noreferrer">GeoNames</a> (CC BY 4.0), Grenzen: Natural Earth.</p>';
+        return self::layout($ctx, 'Versandkarte', $body);
     }
 
     public static function adminLogin(array $ctx, bool $sent = false): string

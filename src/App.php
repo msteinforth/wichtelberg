@@ -373,6 +373,14 @@ final class App
         if ($method === 'GET' && $path === '/admin') {
             return $ctx['session'] ? $page(200, Views::admin($ctx, $this->services)) : Response::redirect('/admin/login');
         }
+        if ($method === 'GET' && $path === '/admin/karte') {
+            if (!$ctx['session']) {
+                return Response::redirect('/admin/login');
+            }
+            $only = $req->query['runde'] ?? null;
+            $only = isset($this->bySlug[$only ?? '']) ? $only : null;
+            return $page(200, Views::adminMap($ctx, $this->services, $only));
+        }
         if ($method === 'GET' && $path === '/admin/login') {
             return $page(200, Views::adminLogin($ctx));
         }
