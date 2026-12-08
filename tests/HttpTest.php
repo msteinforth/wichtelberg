@@ -160,6 +160,9 @@ T::test('HTTP: Versandkarte nur für Organisator, ohne Namen', function () {
     $env->clock->set('2026-12-02T00:00:00+01:00');
     $env->app->runAllTasks();
     $env->reload();
+    T::eq(303, $env->req('GET', '/admin/karte', [], $admin)->status, 'Admin-Sitzung nach 7 Tagen abgelaufen');
+    $env->req('POST', '/admin/login', ['email' => 'orga@example.org']);
+    $admin = cookieOf($env->req('POST', '/admin/link', ['t' => $env->token('orga@example.org', '/admin/link')]));
     $drawn = $env->req('GET', '/admin/karte', [], $admin)->body;
     T::ok(substr_count($drawn, 'marker-end=') >= 1, 'Pfeile nach der Auslosung');
     T::ok(substr_count($drawn, 'marker-end=') <= 4);
