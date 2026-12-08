@@ -372,9 +372,11 @@ final class Service
         $nr = Carriers::normalizeTrackingNumber(is_string($form['tracking_number'] ?? null) ? $form['tracking_number'] : '');
         $errors = [];
         if (!isset(Carriers::carriersFor($this->round->countries)[$carrier])) {
-            $errors['carrier'] = 'Bitte wähle einen Versanddienstleister.';
+            $errors['carrier'] = 'Bitte wähle einen Versanddienstleister oder „Persönliche Übergabe“.';
         }
-        if ($nr === '') {
+        if (Carriers::isPersonal($carrier)) {
+            $nr = ''; // persönliche Übergabe: keine Sendungsnummer
+        } elseif ($nr === '') {
             $errors['tracking_number'] = 'Bitte gib die Sendungsnummer ein.';
         } elseif (!Carriers::isPlausibleTrackingNumber($nr)) {
             $errors['tracking_number'] = 'Die Sendungsnummer darf nur Buchstaben und Ziffern enthalten (6–40 Zeichen).';

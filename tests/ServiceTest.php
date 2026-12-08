@@ -341,3 +341,32 @@ T::test('Altdaten ohne Land in der Adresse werden mit dem Hauptland angezeigt', 
     T::eq(['DE', 'AT'], \Wichtelberg\Config::build(rawConfig(['countries' => ['AT', 'de', 'DE']]))->rounds[0]->countries, 'Hauptland zuerst, ohne Doppelte');
     T::throws(fn () => \Wichtelberg\Config::build(rawConfig(['countries' => ['XX']])), fn ($e) => str_contains($e->getMessage(), 'unbekanntes Land'));
 });
+
+T::test('Persönliche Übergabe: ohne Sendungsnummer, eigene Mail ohne Tracking', function () {
+    $env = new Env(rawConfig());
+    $ids = $env->registerConfirmed(3);
+    $env->clock->set('2026-12-02T00:00:00+01:00');
+    $env->service->runTasks();
+    T::contains('Persönliche Übergabe', array_values(array_filter($env->mailer->outbox, fn ($m) => str_contains($m['subject'], 'Lose')))[0]['text']);
+    $giver = $env->service->find($ids[0]);
+    $receiver = $env->service->find($giver['giftee_id']);
+    T::eq(['ok' => true], $env->service->submitShipment($giver['id'], ['carrier' => 'PERSONAL', 'tracking_number' => '']));
+    $s = $env->service->find($giver['id'])['shipment'];
+    T::eq('PERSONAL', $s['carrier']);
+    T::eq('', $s['tracking_number']);
+    $mail = $env->lastMail();
+    T::eq($receiver['email'], $mail['to']);
+    T::contains('persönlich', $mail['subject']);
+    T::notContains('Sendungsnummer', $mail['text']);
+    T::notContains($giver['last_name'], $mail['text']);
+    // Eine eingegebene Nummer wird bei persönlicher Übergabe ignoriert
+    T::eq(['ok' => true], $env->service->submitShipment($ids[1], ['carrier' => 'PERSONAL', 'tracking_number' => 'egal 123']));
+    T::eq('', $env->service->find($ids[1])['shipment']['tracking_number']);
+    // Wechsel von persönlich zu Paket: Nummer wieder Pflicht
+    T::ok(isset($env->service->submitShipment($ids[0], ['carrier' => 'DHL', 'tracking_number' => ''])['errors']['tracking_number']));
+    // in allen Ländern verfügbar, ohne Tracking-Link
+    foreach (array_keys(\Wichtelberg\Carriers::COUNTRIES) as $c) {
+        T::ok(isset(\Wichtelberg\Carriers::carriersFor($c)['PERSONAL']));
+    }
+    T::eq(null, \Wichtelberg\Carriers::trackingUrl('DE', 'PERSONAL', ''));
+});

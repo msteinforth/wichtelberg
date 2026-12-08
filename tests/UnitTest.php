@@ -124,7 +124,7 @@ T::test('Versanddienstleister und Tracking-Links je Land', function () {
     T::eq('https://tracking.dpd.de/status/de_DE/parcel/01234567890123', Carriers::trackingUrl('DE', 'DPD', '01234567890123'));
     $de = array_keys(Carriers::carriersFor('DE'));
     sort($de);
-    T::eq(['DHL', 'DPD', 'GLS', 'HERMES', 'UPS'], $de);
+    T::eq(['DHL', 'DPD', 'GLS', 'HERMES', 'PERSONAL', 'UPS'], $de);
     T::ok(isset(Carriers::carriersFor('AT')['POST_AT'], Carriers::carriersFor('CH')['POST_CH'], Carriers::carriersFor('IT')['POSTE_IT'], Carriers::carriersFor('IT')['BRT']));
     foreach (Carriers::COUNTRIES as $code => $c) {
         foreach ($c['carriers'] as $k => $carrier) {

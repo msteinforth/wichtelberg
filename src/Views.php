@@ -298,7 +298,9 @@ final class Views
             foreach (Carriers::carriersFor($country) as $k => $c) {
                 $options .= '<option value="' . e($k) . '"' . (($v['carrier'] ?? '') === $k ? ' selected' : '') . '>' . e($c['label']) . '</option>';
             }
-            $link = fn (array $sh, string $text) => '<a href="' . e(Carriers::trackingUrl($country, $sh['carrier'], $sh['tracking_number'])) . '" rel="noopener noreferrer" target="_blank">' . e($text) . '</a>';
+            $link = fn (array $sh, string $text) => Carriers::isPersonal($sh['carrier'])
+                ? ''
+                : ' · <a href="' . e(Carriers::trackingUrl($country, $sh['carrier'], $sh['tracking_number'])) . '" rel="noopener noreferrer" target="_blank">' . e($text) . '</a>';
 
             $body = $hello . '
     <section class="card">
@@ -315,12 +317,12 @@ final class Views
     <section class="card">
       <h2>' . ($s ? 'Versand gemeldet ✓' : 'Versand melden') . '</h2>'
                 . ($s
-                    ? '<p>' . e(Carriers::label($country, $s['carrier'])) . ' · ' . $link($s, $s['tracking_number']) . '<br><small>'
+                    ? '<p>' . e(Carriers::label($country, $s['carrier'])) . $link($s, $s['tracking_number']) . '<br><small>'
                         . ($s['notified_at'] ? 'Dein Wichtelpartner wurde benachrichtigt.' : 'Die Benachrichtigung Deines Wichtelpartners wird versendet.') . '</small></p><p>Korrigieren:</p>'
-                    : '<p>Sobald Du Deinen Wein verschickt hast, trage hier Versanddienstleister und Sendungsnummer ein. Dein Wichtelpartner bekommt dann eine E-Mail mit dem Tracking-Link – ohne Deinen Namen.</p>')
+                    : '<p>Sobald Du Deinen Wein verschickt hast, trage hier Versanddienstleister und Sendungsnummer ein. Dein Wichtelpartner bekommt dann eine E-Mail mit dem Tracking-Link – ohne Deinen Namen. Übergibst Du den Wein persönlich, wähle „Persönliche Übergabe“.</p>')
                 . '<form method="post" action="' . e("$base/dashboard/versand") . '" novalidate>
         <label class="' . (isset($errors['carrier']) ? 'invalid' : '') . '">Versanddienstleister<select name="carrier" required>' . $options . '</select>' . self::err($errors, 'carrier') . '</label>'
-                . self::field('Sendungsnummer', 'tracking_number', $v, $errors, ['maxlength' => 60, 'autocomplete' => 'off']) . '
+                . self::field('Sendungsnummer', 'tracking_number', $v, $errors, ['required' => false, 'maxlength' => 60, 'autocomplete' => 'off', 'hint' => 'Bei persönlicher Übergabe leer lassen.']) . '
         <button>' . ($s ? 'Sendungsdaten aktualisieren' : 'Versand melden') . '</button>
       </form>
     </section>
@@ -337,7 +339,9 @@ final class Views
     <section class="card">
       <h2>Dein Wein</h2>'
                 . ($incoming
-                    ? '<p>Dein Wichtel hat Dir etwas geschickt! 🍷<br>' . e(Carriers::label($country, $incoming['carrier'])) . ' · ' . $link($incoming, "Sendung {$incoming['tracking_number']} verfolgen") . '</p>'
+                    ? (Carriers::isPersonal($incoming['carrier'])
+                        ? '<p>Dein Wichtel übergibt Dir den Wein persönlich. Halte die Augen offen! 🎁</p>'
+                        : '<p>Dein Wichtel hat Dir etwas geschickt! 🍷<br>' . e(Carriers::label($country, $incoming['carrier'])) . $link($incoming, "Sendung {$incoming['tracking_number']} verfolgen") . '</p>')
                     : '<p>Noch keine Sendung gemeldet. Wir schicken Dir eine E-Mail, sobald Dein Wein unterwegs ist.</p>')
                 . ($revealed ? '<p class="notice ok">Das Geheimnis ist gelüftet: Dein Wein kam von <strong>' . e("{$revealed['first_name']} {$revealed['last_name']}") . '</strong>.</p>' : '') . '
     </section>';

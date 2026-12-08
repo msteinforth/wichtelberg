@@ -71,7 +71,7 @@ final class Mails
             . Format::address($giftee, $r->country) . "\n\n"
             . (!empty($giftee['note']) ? "Hinweis Deines Wichtelpartners: „{$giftee['note']}“\n\n" : '')
             . 'Bitte verschicke Deinen Wein bis ' . Format::dateTime($r->shippingDeadline)
-            . " und trage anschließend Versanddienstleister und Sendungsnummer ein:\n$dashboardUrl\n\n"
+            . " und trage anschließend Versanddienstleister und Sendungsnummer ein. Übergibst Du ihn persönlich, wähle dort „Persönliche Übergabe“:\n$dashboardUrl\n\n"
             . "Dort kannst Du auch festlegen, ob Dein Wichtelpartner nach Abschluss erfahren darf, dass der Wein von Dir kam.\n\n"
             . 'Tipp: Verpacke die Flasche bruchsicher (z. B. im Flaschenkarton) und beachte die Versandbedingungen '
             . 'Deines Versanddienstleisters für Alkohol und Glas. Bis dahin gilt: Wer wen beschenkt, bleibt geheim!'
@@ -108,6 +108,17 @@ final class Mails
     public function shipped(array $receiver, array $shipment, string $dashboardUrl, bool $isUpdate): array
     {
         $c = $this->round->countries;
+        if (Carriers::isPersonal($shipment['carrier'])) {
+            return [
+                'Dein Wichtel-Wein kommt persönlich vorbei 🍷',
+                "Hallo {$receiver['first_name']},\n\n"
+                . ($isUpdate ? "Dein Wichtel hat seine Angaben geändert: " : 'gute Nachrichten: ')
+                . "Dein Wichtel wird Dir den Wein persönlich übergeben. Halte die Augen offen! 🎁\n\n"
+                . "Wer Dich beschenkt, bleibt vorerst geheim.\n\n"
+                . "Zu Deiner Übersicht:\n$dashboardUrl"
+                . $this->footer(),
+            ];
+        }
         return [
             $isUpdate ? 'Aktualisierte Sendungsdaten für Deinen Wichtel-Wein 🍷' : 'Dein Wichtel-Wein ist unterwegs 🍷',
             "Hallo {$receiver['first_name']},\n\n"

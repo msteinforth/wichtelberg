@@ -65,6 +65,14 @@ final class Carriers
         ],
     ];
 
+    /** Wird zusätzlich in allen Ländern angeboten; braucht keine Sendungsnummer. */
+    public const PERSONAL = 'PERSONAL';
+
+    public static function isPersonal(?string $carrier): bool
+    {
+        return $carrier === self::PERSONAL;
+    }
+
     public static function country(string $code): array
     {
         return self::COUNTRIES[$code];
@@ -81,6 +89,7 @@ final class Carriers
         foreach ((array) $countries as $c) {
             $result += self::COUNTRIES[$c]['carriers'] ?? [];
         }
+        $result[self::PERSONAL] = ['label' => 'Persönliche Übergabe', 'url' => null];
         return $result;
     }
 
@@ -99,7 +108,7 @@ final class Carriers
     public static function trackingUrl(string|array $countries, string $carrier, string $nr): ?string
     {
         $c = self::carriersFor($countries)[$carrier] ?? null;
-        return $c ? str_replace('{nr}', rawurlencode($nr), $c['url']) : null;
+        return $c && $c['url'] !== null ? str_replace('{nr}', rawurlencode($nr), $c['url']) : null;
     }
 
     /** @param string|string[] $countries */
